@@ -31,7 +31,7 @@ func ExpEpoll() {
 	defer syscall.Close(wfd)
 
 	// ① 水平触发：有数据就一直通知，即使我们不读
-	epollCtl(epfd, syscall.EPOLL_CTL_ADD, rfd, syscall.EPOLLIN)
+	epollCtl(epfd, syscall.EPOLL_CTL_ADD, rfd, epollMask(syscall.EPOLLIN))
 	if _, err := syscall.Write(wfd, []byte("x")); err != nil {
 		fmt.Println("写入管道失败：", err)
 		return
@@ -42,7 +42,7 @@ func ExpEpoll() {
 	}
 
 	// ② 边缘触发：只在状态变化时通知一次
-	epollCtl(epfd, syscall.EPOLL_CTL_MOD, rfd, syscall.EPOLLIN|syscall.EPOLLET)
+	epollCtl(epfd, syscall.EPOLL_CTL_MOD, rfd, epollMask(syscall.EPOLLIN|syscall.EPOLLET))
 	drainPipe(rfd)
 	fmt.Println("\n② 边缘触发（ET）：")
 
@@ -72,6 +72,9 @@ func ExpEpoll() {
 	fmt.Println("  ET 只提醒一次，因此必须循环读到 EAGAIN；漏读的后果是连接静默卡死，")
 	fmt.Println("  而且 epoll_wait 再也不会为它返回——这是 ET 最典型的线上 bug。")
 }
+
+// epollMask 把 Linux 的 int 事件位（含 EPOLLET 等高位的符号位）转成 EpollEvent.Events 用的 uint32。
+func epollMask(events int) uint32 { return uint32(events) }
 
 // epollCtl 注册/修改/删除关注的事件。
 func epollCtl(epfd, op, fd int, events uint32) {
